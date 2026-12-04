@@ -1,0 +1,103 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(uuid())
+  username     String    @unique
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  bio          String?
+  avatarKey    String?   @map("avatar_key")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  posts        Post[]
+  comments     Comment[]
+  likes        Like[]
+  media        Media[]
+  followers    Follow[]  @relation("Following")
+  following    Follow[]  @relation("Follower")
+
+  @@map("users")
+}
+
+model Follow {
+  followerId  String   @map("follower_id")
+  followingId String   @map("following_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  follower    User     @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  following   User     @relation("Following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followingId])
+  @@index([followingId, createdAt])
+  @@map("follows")
+}
+
+model Post {
+  id        String    @id @default(uuid())
+  authorId  String    @map("author_id")
+  content   String
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  author    User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  comments  Comment[]
+  likes     Like[]
+  media     Media[]
+
+  @@index([authorId, createdAt(sort: Desc)])
+  @@map("posts")
+}
+
+model Comment {
+  id        String   @id @default(uuid())
+  postId    String   @map("post_id")
+  authorId  String   @map("author_id")
+  content   String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([postId, createdAt])
+  @@map("comments")
+}
+
+model Like {
+  userId    String   @map("user_id")
+  postId    String   @map("post_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@id([userId, postId])
+  @@map("likes")
+}
+
+enum MediaStatus {
+  PENDING
+  PROCESSED
+  FAILED
+}
+
+model Media {
+  id         String      @id @default(uuid())
+  postId     String?     @map("post_id")
+  uploaderId String      @map("uploader_id")
+  objectKey  String      @map("object_key")
+  mimeType   String      @map("mime_type")
+  status     MediaStatus @default(PENDING)
+  createdAt  DateTime    @default(now()) @map("created_at")
+
+  post       Post?       @relation(fields: [postId], references: [id], onDelete: SetNull)
+  uploader   User        @relation(fields: [uploaderId], references: [id], onDelete: Cascade)
+
+  @@map("media")
+}
