@@ -29,5 +29,23 @@ services:
       timeout: 5s
       retries: 5
 
+  minio:
+    # Open-source S3-compatible storage replacement for MinIO
+    image: rustfs/rustfs:latest
+    container_name: amigo_minio
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: amigo_minio_user
+      RUSTFS_SECRET_KEY: amigo_minio_password
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+    ports:
+      - "9000:9000" # S3 API endpoint (used by NestJS & Postman uploads)
+      - "9001:9001" # Web Console UI (http://localhost:9001)
+    volumes:
+      - minio_data:/data
+
 volumes:
   postgres_data:
+  redis_data:
+  minio_data:
