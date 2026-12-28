@@ -10,6 +10,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { PostsService } from './posts.service';
 import { CreatePostDto } from './dto/create-post.dto';
@@ -21,6 +22,7 @@ export class PostsController {
   constructor(private readonly postsService: PostsService) {}
 
   // Protected route: create a new post
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @UseGuards(JwtAuthGuard)
   @Post()
   createPost(@Req() req: Request, @Body() dto: CreatePostDto) {
@@ -44,6 +46,7 @@ export class PostsController {
   }
 
   // Protected route: like a post
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @UseGuards(JwtAuthGuard)
   @Post(':id/like')
   @HttpCode(HttpStatus.OK)
@@ -53,6 +56,7 @@ export class PostsController {
   }
 
   // Protected route: unlike a post
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @UseGuards(JwtAuthGuard)
   @Delete(':id/like')
   @HttpCode(HttpStatus.OK)
@@ -62,6 +66,7 @@ export class PostsController {
   }
 
   // Protected route: comment on a post
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @UseGuards(JwtAuthGuard)
   @Post(':id/comments')
   addComment(
