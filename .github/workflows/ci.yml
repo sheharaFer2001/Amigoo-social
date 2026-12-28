@@ -8,7 +8,7 @@ on:
 
 jobs:
   api-ci:
-    name: API Lint, Typecheck & Test
+    name: API Lint, Typecheck, Build & Test
     runs-on: ubuntu-latest
 
     defaults:
@@ -32,8 +32,42 @@ jobs:
       - name: Generate Prisma Client
         run: npx prisma generate
 
+      - name: Lint
+        run: npm run lint
+
       - name: Typecheck
         run: npx tsc --noEmit
 
+      - name: Build
+        run: npm run build
+
       - name: Run unit tests
         run: npm test
+
+  web-ci:
+    name: Web Typecheck & Build
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: ./web
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Build
+        run: npm run build

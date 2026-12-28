@@ -19,7 +19,7 @@ export class AppController {
         database: 'connected',
         redis: pong === 'PONG' ? 'connected' : 'error',
       };
-    } catch (error) {
+    } catch {
       throw new ServiceUnavailableException({
         status: 'error',
         message: 'Database or Redis check failed',
