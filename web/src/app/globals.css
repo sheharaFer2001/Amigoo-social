@@ -1,26 +1,45 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg-canvas: #F8FAFC;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F1F5F9;
+  --border-hairline: #E2E8F0;
+  --text-primary: #0F172A;
+  --text-muted: #64748B;
+  --brand-primary: #4F46E5;
+  --brand-primary-hover: #4338CA;
+  --brand-container: #F2EFFF;
+  --brand-on-container: #3323CC;
+  --coral-accent: #F97316;
+  --coral-container: #FFEDE6;
+  --coral-on-container: #783200;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+.dark {
+  --bg-canvas: #0B0F19;
+  --bg-surface: #111827;
+  --bg-subtle: #1E293B;
+  --border-hairline: #1F2937;
+  --text-primary: #F8FAFC;
+  --text-muted: #94A3B8;
+  --brand-primary: #6760FD;
+  --brand-primary-hover: #7B75FE;
+  --brand-container: #1D00A5;
+  --brand-on-container: #E2DFFF;
+  --coral-accent: #F97316;
+  --coral-container: #552100;
+  --coral-on-container: #FFDBCA;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
