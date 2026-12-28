@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import {
   CreateBucketCommand,
   HeadBucketCommand,
+  PutBucketCorsCommand,
   PutBucketPolicyCommand,
   PutObjectCommand,
   S3Client,
@@ -57,6 +58,31 @@ export class MediaService implements OnModuleInit {
       );
       this.logger.log(`Bucket "${this.bucket}" created with public-read access.`);
     }
+
+    // Ensure browser uploads from the Next.js frontend pass S3 CORS preflight checks
+    const allowedOrigins = (
+      process.env.CORS_ORIGINS || 'http://localhost:3001,http://localhost:3000'
+    )
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean);
+
+    await this.s3.send(
+      new PutBucketCorsCommand({
+        Bucket: this.bucket,
+        CORSConfiguration: {
+          CORSRules: [
+            {
+              AllowedOrigins: allowedOrigins,
+              AllowedMethods: ['GET', 'PUT', 'POST', 'HEAD'],
+              AllowedHeaders: ['*'],
+              ExposeHeaders: ['ETag'],
+              MaxAgeSeconds: 3600,
+            },
+          ],
+        },
+      }),
+    );
   }
 
   // Generate a temporary 5-minute presigned URL for direct client upload

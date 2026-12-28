@@ -5,16 +5,22 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { RedisService } from '../redis/redis.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { CreatePostDto } from './dto/create-post.dto';
 import { CreateCommentDto } from './dto/create-comment.dto';
 
 @Injectable()
 export class PostsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   // Create a new post (with optional attached media keys)
   async createPost(authorId: string, dto: CreatePostDto) {
-    return this.prisma.post.create({
+    const post = await this.prisma.post.create({
       data: {
         authorId,
         content: dto.content,
@@ -53,6 +59,9 @@ export class PostsService {
         },
       },
     });
+
+    await this.redis.invalidateHomeFeed(authorId);
+    return post;
   }
 
   // Fetch a single post with its author, counts, and chronological comments
@@ -65,6 +74,13 @@ export class PostsService {
             id: true,
             username: true,
             avatarKey: true,
+          },
+        },
+        media: {
+          select: {
+            id: true,
+            objectKey: true,
+            mimeType: true,
           },
         },
         comments: {
@@ -109,6 +125,7 @@ export class PostsService {
     }
 
     await this.prisma.post.delete({ where: { id: postId } });
+    await this.redis.invalidateHomeFeed(userId);
     return { message: 'Post deleted successfully' };
   }
 
@@ -116,7 +133,7 @@ export class PostsService {
   async likePost(postId: string, userId: string) {
     const post = await this.prisma.post.findUnique({
       where: { id: postId },
-      select: { id: true },
+      select: { id: true, authorId: true },
     });
 
     if (!post) {
@@ -138,6 +155,14 @@ export class PostsService {
       data: { userId, postId },
     });
 
+    await this.notifications.create({
+      type: 'LIKE',
+      recipientId: post.authorId,
+      actorId: userId,
+      postId,
+    });
+
+    await this.redis.invalidateHomeFeed(userId);
     return { message: 'Post liked' };
   }
 
@@ -159,6 +184,7 @@ export class PostsService {
       },
     });
 
+    await this.redis.invalidateHomeFeed(userId);
     return { message: 'Post unliked' };
   }
 
@@ -166,14 +192,14 @@ export class PostsService {
   async addComment(postId: string, authorId: string, dto: CreateCommentDto) {
     const post = await this.prisma.post.findUnique({
       where: { id: postId },
-      select: { id: true },
+      select: { id: true, authorId: true },
     });
 
     if (!post) {
       throw new NotFoundException('Post not found');
     }
 
-    return this.prisma.comment.create({
+    const comment = await this.prisma.comment.create({
       data: {
         postId,
         authorId,
@@ -189,5 +215,15 @@ export class PostsService {
         },
       },
     });
+
+    await this.notifications.create({
+      type: 'COMMENT',
+      recipientId: post.authorId,
+      actorId: authorId,
+      postId,
+    });
+
+    await this.redis.invalidateHomeFeed(authorId);
+    return comment;
   }
 }

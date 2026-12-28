@@ -1,51 +1,59 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { FeedQueryDto } from './dto/feed-query.dto';
+import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class FeedService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly redis: RedisService
+  ) { }
 
   // Personalized Home Feed: posts from followed users + the user's own posts
   async getHomeFeed(userId: string, query: FeedQueryDto) {
     const limit = query.limit ?? 10;
+    const isFirstPage = !query.cursor && limit === 10;
+    const cacheKey = `feed:home:${userId}`;
 
-    // 1. Find all user IDs that the current user follows
+    // 1. Check Redis first on the initial page load
+    if (isFirstPage) {
+      const cached = await this.redis.get<{ items: any[]; nextCursor: string | null }>(
+        cacheKey,
+      );
+      if (cached) {
+        return cached;
+      }
+    }
+
+    // 2. Cache miss -> query PostgreSQL
     const followingRecords = await this.prisma.follow.findMany({
       where: { followerId: userId },
       select: { followingId: true },
     });
 
-    // Include the user's own ID so they also see their own posts in their home feed
     const authorIds = [
       userId,
       ...followingRecords.map((record) => record.followingId),
     ];
 
-    // 2. Fetch "limit + 1" posts so we know whether a next page exists
     const posts = await this.prisma.post.findMany({
       where: {
         authorId: { in: authorIds },
       },
       take: limit + 1,
-      // If a cursor was provided, start right after that post ID
       ...(query.cursor && {
         cursor: { id: query.cursor },
-        skip: 1, // Skip the cursor post itself so it isn't returned twice
+        skip: 1,
       }),
-      orderBy: [
-        { createdAt: 'desc' }, // Newest posts first
-        { id: 'desc' },        // Tie-breaker if two posts share the exact same millisecond
-      ],
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       include: {
         author: {
-          select: {
-            id: true,
-            username: true,
-            avatarKey: true,
-          },
+          select: { id: true, username: true, avatarKey: true },
         },
-        // Check if the current logged-in user liked each post
+        media: {
+          select: { id: true, objectKey: true, mimeType: true },
+        },
         likes: {
           where: { userId },
           select: { userId: true },
@@ -56,23 +64,26 @@ export class FeedService {
       },
     });
 
-    // 3. Determine if there is another page and extract the nextCursor
     let nextCursor: string | null = null;
     if (posts.length > limit) {
-      const extraItem = posts.pop(); // Remove the extra (limit + 1) item
+      posts.pop();
       nextCursor = posts[posts.length - 1].id;
     }
 
-    // 4. Format each post with a clean "likedByMe" boolean instead of a raw likes array
-    const items = posts.map(({ likes, ...post }) => ({
-      ...post,
-      likedByMe: likes.length > 0,
-    }));
-
-    return {
-      items,
+    const result = {
+      items: posts.map(({ likes, ...post }) => ({
+        ...post,
+        likedByMe: likes.length > 0,
+      })),
       nextCursor,
     };
+
+    // 3. Save page 1 in Redis for 60 seconds
+    if (isFirstPage) {
+      await this.redis.set(cacheKey, result, 60);
+    }
+
+    return result;
   }
 
   // Public Profile Feed: all posts created by a specific username
@@ -106,6 +117,13 @@ export class FeedService {
             id: true,
             username: true,
             avatarKey: true,
+          },
+        },
+        media: {
+          select: {
+            id: true,
+            objectKey: true,
+            mimeType: true,
           },
         },
         _count: {

@@ -6,10 +6,41 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { RedisService } from '../redis/redis.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
+    private readonly notifications: NotificationsService,
+  ) {}
+
+
+  async getSuggestions(userId: string) {
+    const following = await this.prisma.follow.findMany({
+      where: { followerId: userId },
+      select: { followingId: true },
+    });
+
+    const excludedIds = [userId, ...following.map((f) => f.followingId)];
+
+    return this.prisma.user.findMany({
+      where: {
+        id: { notIn: excludedIds },
+      },
+      take: 5,
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        username: true,
+        bio: true,
+        avatarKey: true,
+      },
+    });
+  }
+
 
   // Fetch a public user profile by username, including follower/following/post counts
   async getPublicProfile(username: string) {
@@ -97,6 +128,13 @@ export class UsersService {
       },
     });
 
+    await this.notifications.create({
+      type: 'FOLLOW',
+      recipientId: targetUserId,
+      actorId: followerId,
+    });
+
+    await this.redis.invalidateHomeFeed(followerId);
     return { message: 'Followed user successfully' };
   }
 
@@ -124,6 +162,7 @@ export class UsersService {
       },
     });
 
+    await this.redis.invalidateHomeFeed(followerId);
     return { message: 'Unfollowed user successfully' };
   }
 }

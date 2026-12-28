@@ -15,12 +15,22 @@ import type { Request } from 'express';
 import { UsersService } from './users.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard';
 
 @Controller('users')
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
+
+  @UseGuards(JwtAuthGuard)
+  @Get('suggestions')
+  getSuggestions(@Req() req: Request) {
+    const user = req['user'] as { sub: string };
+    return this.usersService.getSuggestions(user.sub);
+  }
+
   // Public route: view anyone's profile by username (e.g., GET /users/shehara)
+  @UseGuards(OptionalJwtAuthGuard)
   @Get(':username')
   getPublicProfile(@Param('username') username: string) {
     return this.usersService.getPublicProfile(username);
