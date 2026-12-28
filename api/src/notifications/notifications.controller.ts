@@ -8,6 +8,7 @@ import {
   Sse,
   UseGuards,
 } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { Observable } from 'rxjs';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -18,6 +19,7 @@ import { NotificationsService } from './notifications.service';
 export class NotificationsController {
   constructor(private readonly notificationsService: NotificationsService) {}
 
+  @SkipThrottle()
   @Sse('stream')
   stream(@Req() req: Request): Observable<MessageEvent> {
     const user = req['user'] as { sub: string };
